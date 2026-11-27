@@ -178,7 +178,7 @@
   <section class="view" id="v-home">
     <div class="hero">
       <h1>Secret <span>Santa</span></h1>
-      <p>Find your name, set a secret PIN, add a few wishes — then unwrap who you're gifting this year. Shh, it's a secret.</p>
+      <p>Find your name, enter your join code, set a secret PIN, add a few wishes — then unwrap who you're gifting this year. Shh, it's a secret.</p>
       <div class="pills" id="pills"></div>
     </div>
     <div class="card">
@@ -196,7 +196,9 @@
     <div class="card">
       <div class="steps"><i class="on"></i><i></i><i></i></div>
       <h2>Hi <span class="who"></span>! 👋</h2>
-      <p class="sub">Create a secret PIN. It locks your name so only you can open your Secret Santa page — and it's the key that keeps your match private.</p>
+      <p class="sub">Enter the join code Dilky sent you, then create your own secret PIN. The PIN is what you'll use every time you come back, and it keeps your match private.</p>
+      <div class="field"><label for="code">Your join code</label>
+        <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="6 characters, e.g. K7QM2X" maxlength="12" style="letter-spacing:3px;text-transform:uppercase;font-weight:700"></div>
       <div class="field"><label for="pin1">Create PIN</label>
         <div class="pinwrap"><input id="pin1" type="password" autocomplete="new-password" placeholder="At least 4 characters" maxlength="40"><button type="button" class="eye" data-for="pin1">Show</button></div></div>
       <div class="field"><label for="pin2">Confirm PIN</label>
@@ -254,7 +256,7 @@
       <label class="check"><input type="checkbox" id="remember2" checked> Remember me on this device</label>
       <p class="err" id="loginErr"></p>
       <div class="actions"><button class="btn" id="doLogin">Open my page →</button></div>
-      <p class="tiny" style="margin-top:14px">Not you? This name has already been claimed. If someone else took it, let the organiser know.</p>
+      <p class="tiny" style="margin-top:14px">Not you? This name has already been claimed with its join code. If that wasn't you, let Dilky know.</p>
     </div>
   </section>
 
@@ -324,7 +326,7 @@
     const wait = v => new Promise(r => setTimeout(() => r(v), 350));
     return {
       santa_people: () => wait(Object.keys(db).sort().map(n => ({ name: n, joined: !!db[n].pin }))),
-      santa_join: ({ p_name: n, p_pin, p_wishlist }) => {
+      santa_join: ({ p_name: n, p_code, p_pin, p_wishlist }) => {   // demo: any 6-char code works
         if (!p_pin || p_pin.length < 4) return wait({ error: "Your PIN must be at least 4 characters." });
         if (db[n].pin) return wait({ error: "already_joined" });
         Object.assign(db[n], { pin: p_pin, wl: clean(p_wishlist) }); save();
@@ -339,7 +341,7 @@
   })();
 
   // ---------------- State ----------------
-  const S = { people: [], name: null, pin: null, data: null };
+  const S = { people: [], name: null, code: null, pin: null, data: null };
   const REM = "santa_me";
   const remember = (on) => { try { on ? localStorage.setItem(REM, JSON.stringify({ name: S.name, pin: S.pin })) : localStorage.removeItem(REM) } catch {} };
   const recall = () => { try { return JSON.parse(localStorage.getItem(REM)) } catch { return null } };
@@ -416,12 +418,14 @@
   function pickName(p) {
     S.name = p.name; S.pin = null;
     if (p.joined) { $("#pinL").value = ""; $("#loginErr").textContent = ""; show("login"); setTimeout(() => $("#pinL").focus(), 300); }
-    else { $("#pin1").value = $("#pin2").value = ""; $("#newErr").textContent = ""; show("newpin"); setTimeout(() => $("#pin1").focus(), 300); }
+    else { $("#code").value = $("#pin1").value = $("#pin2").value = ""; $("#newErr").textContent = ""; show("newpin"); setTimeout(() => $("#code").focus(), 300); }
   }
 
   // ---------------- Join flow ----------------
   $("#toWish").onclick = () => {
     const a = $("#pin1").value, b = $("#pin2").value;
+    S.code = $("#code").value.replace(/[^a-z0-9]/gi, "").toUpperCase();
+    if (S.code.length !== 6) return $("#newErr").textContent = "Please enter the 6-character join code you were sent.";
     if (a.length < 4) return $("#newErr").textContent = "Your PIN needs at least 4 characters.";
     if (a !== b) return $("#newErr").textContent = "The two PINs don't match.";
     S.pin = a; $("#wishErr").textContent = "";
@@ -432,8 +436,9 @@
     const btn = withWishes ? $("#saveWish") : $("#skipWish");
     busy(btn, true, "Unwrapping…");
     try {
-      const r = await rpc("santa_join", { p_name: S.name, p_pin: S.pin, p_wishlist: withWishes ? readWishes("w") : [] });
+      const r = await rpc("santa_join", { p_name: S.name, p_code: S.code, p_pin: S.pin, p_wishlist: withWishes ? readWishes("w") : [] });
       if (r.error === "already_joined") { busy(btn, false); $("#wishErr").textContent = "This name was just claimed. Please go back and log in."; return; }
+      if (r.error && /code/i.test(r.error)) { busy(btn, false); $("#newErr").textContent = r.error; show("newpin"); return; }
       if (r.error) { busy(btn, false); $("#wishErr").textContent = r.error; return; }
       S.data = r; remember($("#remember1").checked);
       busy(btn, false); startReveal();
