@@ -6,5 +6,5 @@ window.SANTA_CONFIG = {
   TEAM_NAME: "Team Atlas · 2026",
 
   BUDGET: "Up to LKR 7,000",
-  EXCHANGE_DATE: "2026-12-18",
+  EXCHANGE_DATE: "2026-12-16",
 };
